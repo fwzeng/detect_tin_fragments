@@ -405,7 +405,12 @@ for i in range(NUM_EMAILS):
             include_demographic=include_demographic_attachment
         ),
         'body_has_tin': 1 if has_tin_body else 0,
-        'attachment_has_tin': 1 if has_tin_attachment else 0,
+        'body_has_demographic': 1 if include_demographic_body else 0,
+        'body_has_keyword': 1 if include_keyword_body else 0,
+        'attachment_has_tin': 1 if has_tin_attachment else 0, 
+        'attachment_has_demographic': 1 if include_demographic_attachment else 0,
+        'attachment_has_keyword': 1 if include_keyword_attachment else 0,
+        'email_has_tin': 1 if has_tin_body or has_tin_attachment else 0,
     }
     
     emails.append(email)
