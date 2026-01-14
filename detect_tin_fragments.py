@@ -26,9 +26,8 @@ MODEL_NAME = 'llama-3.1-8b-instant'  # Free model via Groq - fast and good for c
 # - 'mixtral-8x7b-32768' (good alternative)
 
 # Pipeline strategy:
-# - 'efficient': LLM only on emails regex didn't catch (default, cost-effective)
-# - 'comprehensive': LLM on all emails with digits (thorough but expensive)
-LLM_STRATEGY = 'efficient'  # Change to 'comprehensive' to run LLM on all emails with digits
+# LLM is only run on emails with digits that regex classified as negatives (no TIN detected).
+# We trust regex_positives and don't run LLM on them to save API calls and time.
 
 # Initialize Groq client (free tier available)
 if not GROQ_API_KEY:
@@ -274,6 +273,8 @@ def main():
     print(f"Regex did not detect TIN in {len(regex_negatives)} emails (will be checked by LLM)")
     
     # Step 3: LLM classification
+    # Strategy: Only run LLM on emails with digits that regex classified as negatives (no TIN detected).
+    # We trust regex_positives and don't run LLM on them to save API calls.
     if not client:
         print("\n[4/5] Skipping LLM detection (Groq client not initialized)")
         print("Please set GROQ_API_KEY environment variable to enable LLM detection")
@@ -282,64 +283,31 @@ def main():
     else:
         batch_size = 100
         
-        if LLM_STRATEGY == 'comprehensive':
-            # Run LLM on all emails with digits
-            print(f"\n[4/5] Running LLM classification on ALL {len(emails_with_digits)} emails with digits...")
-            print("Strategy: Comprehensive - LLM on all emails with digits (thorough but expensive)")
-            print("(This may take a while and incur significant API costs)")
-            
-            emails_to_process = emails_with_digits
-            total_batches = (len(emails_to_process) + batch_size - 1) // batch_size
-            
-            for batch_idx, (idx, row) in enumerate(emails_to_process.iterrows(), 1):
-                if batch_idx % batch_size == 0 or batch_idx == len(emails_to_process):
-                    print(f"Processing email {batch_idx}/{len(emails_to_process)} (Batch {batch_idx//batch_size + 1}/{total_batches})")
-                
-                has_tin, reasoning = detect_tin_with_llm(row['body'], client, MODEL_NAME)
-                df.loc[idx, 'llm_detected_tin'] = 1 if has_tin else 0
-                df.loc[idx, 'llm_reasoning'] = reasoning
-                
-                # Small delay to avoid rate limiting
-                if batch_idx % 10 == 0:
-                    time.sleep(0.1)
+        # Trust regex positives - set LLM detection to match regex detection
+        print(f"\n[4/5] Trusting regex positives ({len(regex_positives)} emails)...")
+        print("Setting LLM detection to match regex detection for these emails (trusting regex)")
+        df.loc[regex_positives.index, 'llm_detected_tin'] = 1
+        df.loc[regex_positives.index, 'llm_reasoning'] = 'Trusted regex detection (LLM not run)'
         
-        else:  # 'efficient' strategy (default)
-            # Strategy: Use LLM on emails that regex didn't catch (regex_negatives) to find false negatives.
-            # This is more efficient than running LLM on all emails.
-            print(f"\n[4/5] Running LLM classification on {len(regex_negatives)} emails...")
-            print("Strategy: Efficient - LLM only on emails that regex didn't detect (to catch false negatives)")
-            print("(This may take a while and incur API costs)")
+        # Run LLM only on regex negatives (emails with digits that regex didn't detect TIN in)
+        print(f"\nRunning LLM classification on {len(regex_negatives)} emails...")
+        print("Strategy: LLM only on emails with digits that regex classified as negatives")
+        print("(This catches false negatives from regex detection)")
+        print("(This may take a while but is free with Groq's API)")
+        
+        total_batches = (len(regex_negatives) + batch_size - 1) // batch_size
+        
+        for batch_idx, (idx, row) in enumerate(regex_negatives.iterrows(), 1):
+            if batch_idx % batch_size == 0 or batch_idx == len(regex_negatives):
+                print(f"Processing email {batch_idx}/{len(regex_negatives)} (Batch {batch_idx//batch_size + 1}/{total_batches})")
             
-            # Process regex negatives
-            total_batches = (len(regex_negatives) + batch_size - 1) // batch_size
+            has_tin, reasoning = detect_tin_with_llm(row['body'], client, MODEL_NAME)
+            df.loc[idx, 'llm_detected_tin'] = 1 if has_tin else 0
+            df.loc[idx, 'llm_reasoning'] = reasoning
             
-            for batch_idx, (idx, row) in enumerate(regex_negatives.iterrows(), 1):
-                if batch_idx % batch_size == 0 or batch_idx == len(regex_negatives):
-                    print(f"Processing email {batch_idx}/{len(regex_negatives)} (Batch {batch_idx//batch_size + 1}/{total_batches})")
-                
-                has_tin, reasoning = detect_tin_with_llm(row['body'], client, MODEL_NAME)
-                df.loc[idx, 'llm_detected_tin'] = 1 if has_tin else 0
-                df.loc[idx, 'llm_reasoning'] = reasoning
-                
-                # Small delay to avoid rate limiting
-                if batch_idx % 10 == 0:
-                    time.sleep(0.1)
-            
-            # Also run LLM on regex positives (emails that regex identified as having TIN fragments)
-            # This satisfies the requirement: "use LLM to classify the body field for the rest of the emails that have TIN fragments"
-            print(f"\nRunning LLM on {len(regex_positives)} emails that regex identified as having TIN fragments...")
-            print("(This validates regex detection and helps identify false positives)")
-            
-            for batch_idx, (idx, row) in enumerate(regex_positives.iterrows(), 1):
-                if batch_idx % batch_size == 0 or batch_idx == len(regex_positives):
-                    print(f"Processing email {batch_idx}/{len(regex_positives)} (Batch {batch_idx//batch_size + 1}/{total_batches})")
-                
-                has_tin, reasoning = detect_tin_with_llm(row['body'], client, MODEL_NAME)
-                df.loc[idx, 'llm_detected_tin'] = 1 if has_tin else 0
-                df.loc[idx, 'llm_reasoning'] = reasoning
-                
-                if batch_idx % 10 == 0:
-                    time.sleep(0.1)
+            # Small delay to avoid rate limiting
+            if batch_idx % 10 == 0:
+                time.sleep(0.1)
     
     # Step 4: Save results
     print(f"\n[5/5] Saving results to: {OUTPUT_FILE}")

@@ -7,7 +7,8 @@ This script detects Taxpayer Identification Number (TIN) fragments in email bodi
 
 1. **Digit Filtering**: Filters out emails that don't contain any digits (TINs contain digits)
 2. **Regex Detection**: Uses comprehensive regex patterns to identify TIN fragments
-3. **LLM Classification**: Uses OpenAI's LLM to classify emails for TIN fragments
+3. **LLM Classification**: Uses Groq's free LLM API to classify emails that regex didn't detect TIN in (to catch false negatives)
+   - **Note**: We trust regex positives and don't run LLM on them to save API calls
 
 ## Setup
 
@@ -45,9 +46,8 @@ Edit the configuration section at the top of `detect_tin_fragments.py`:
 - `OUTPUT_FILE`: Path where results will be saved
 - `MODEL_NAME`: Groq model to use (default: 'llama-3.1-8b-instant' - free and fast)
   - Other free options: 'llama-3.1-70b-versatile', 'mixtral-8x7b-32768'
-- `LLM_STRATEGY`: 
-  - `'efficient'` (default): LLM on emails regex didn't catch + regex positives
-  - `'comprehensive'`: LLM on all emails with digits
+
+**Pipeline Strategy**: LLM is only run on emails with digits that regex classified as negatives (no TIN detected). We trust regex positives and don't run LLM on them, which significantly reduces API calls and processing time.
 
 ## Output
 
@@ -70,8 +70,9 @@ The script automatically evaluates:
 
 - **Groq offers a free tier** - no cost for API usage!
 - Using `llama-3.1-8b-instant` provides fast, free inference
-- The 'efficient' strategy reduces API calls by focusing on emails that need LLM validation
+- **Trusting regex positives** significantly reduces API calls - LLM only runs on emails regex didn't detect TIN in
 - Processing 50,000 emails may take time but won't incur costs (within free tier limits)
+- Most emails will be filtered out by the digit check, and most of the remaining will be caught by regex, leaving only a small subset for LLM processing
 
 ## Notes
 

@@ -28,6 +28,7 @@ Create a separate python script that uses the most appropriate LLM to detect tho
 At the end, put all the results together. The final output should include all the rows and columns of the original synthetic_email_dataset, a column showing if the email body is identified as having TIN fragments by regex, and another column showing if the email body is identified as having TIN fragments by the LLM. 
 The code should also evaluate the performance of the pipeline using the 'body_has_tin' fields.
 
+Please update the code so the LLM is only used on those emails with digits but are classified as negatives by regex. This is assuming that we trust the regex_positives.   
 
 
 
