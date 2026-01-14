@@ -180,8 +180,15 @@ def generate_subject():
     ]
     return random.choice(subjects).rstrip('.')
 
-def generate_body(has_tin=False):
-    """Generate email body, optionally with TIN fragments"""
+def generate_body(has_tin=False, include_tin=False, include_keyword=False, include_demographic=False):
+    """Generate email body, optionally with TIN fragments
+    
+    Args:
+        has_tin: Whether this email should have TIN-related content
+        include_tin: Whether to include actual TIN patterns
+        include_keyword: Whether to include TIN-related keywords
+        include_demographic: Whether to include demographic information
+    """
     if not has_tin:
         # Regular email body
         paragraphs = random.randint(1, 4)
@@ -194,16 +201,34 @@ def generate_body(has_tin=False):
     # Add some regular content
     body_parts.append(fake.paragraph(nb_sentences=random.randint(1, 3)))
     
-    # Randomly insert TIN-related content
-    insertions = random.randint(1, 3)
-    for _ in range(insertions):
-        choice = random.choice(['tin', 'keyword', 'demographic'])
-        
-        if choice == 'tin':
+    # Insert TIN-related content based on flags
+    if include_tin:
+        # Sometimes include TIN with keyword, sometimes without
+        if random.random() < 0.5:  # 50% chance to include keyword with TIN
             body_parts.append(f"\n\nPlease find my {random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
+        else:
+            # TIN without explicit keyword
+            body_parts.append(f"\n\n{random.choice(TIN_PATTERNS)()}")
+    
+    if include_keyword:
+        # Keyword-only insertion (without TIN pattern)
+        body_parts.append(f"\n\n{random.choice(TIN_KEYWORDS)} information is attached.")
+    
+    if include_demographic:
+        body_parts.append(f"\n\n{random.choice(DEMOGRAPHIC_TEMPLATES)()}")
+    
+    # If no specific content was added, add at least one random type to ensure content
+    if not (include_tin or include_keyword or include_demographic):
+        # Fallback: randomly choose one type
+        choice = random.choice(['tin', 'keyword', 'demographic'])
+        if choice == 'tin':
+            if random.random() < 0.5:
+                body_parts.append(f"\n\nPlease find my {random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
+            else:
+                body_parts.append(f"\n\n{random.choice(TIN_PATTERNS)()}")
         elif choice == 'keyword':
             body_parts.append(f"\n\n{random.choice(TIN_KEYWORDS)} information is attached.")
-        else:  # demographic
+        else:
             body_parts.append(f"\n\n{random.choice(DEMOGRAPHIC_TEMPLATES)()}")
     
     # Add more regular content
@@ -211,8 +236,15 @@ def generate_body(has_tin=False):
     
     return '\n'.join(body_parts)
 
-def generate_attachment_content(has_tin=False):
-    """Generate attachment content, optionally with TIN fragments"""
+def generate_attachment_content(has_tin=False, include_tin=False, include_keyword=False, include_demographic=False):
+    """Generate attachment content, optionally with TIN fragments
+    
+    Args:
+        has_tin: Whether this email should have TIN-related content
+        include_tin: Whether to include actual TIN patterns
+        include_keyword: Whether to include TIN-related keywords
+        include_demographic: Whether to include demographic information
+    """
     if not has_tin:
         # Regular attachment content (e.g., document text)
         return fake.text(max_nb_chars=random.randint(100, 500))
@@ -223,16 +255,34 @@ def generate_attachment_content(has_tin=False):
     # Add some regular content
     content_parts.append(fake.text(max_nb_chars=random.randint(50, 200)))
     
-    # Insert TIN-related content
-    insertions = random.randint(1, 4)
-    for _ in range(insertions):
-        choice = random.choice(['tin', 'keyword', 'demographic'])
-        
-        if choice == 'tin':
+    # Insert TIN-related content based on flags
+    if include_tin:
+        # Sometimes include TIN with keyword, sometimes without
+        if random.random() < 0.5:  # 50% chance to include keyword with TIN
             content_parts.append(f"\n{random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
+        else:
+            # TIN without explicit keyword
+            content_parts.append(f"\n{random.choice(TIN_PATTERNS)()}")
+    
+    if include_keyword:
+        # Keyword-only insertion (without TIN pattern)
+        content_parts.append(f"\n{random.choice(TIN_KEYWORDS)} information is provided below.")
+    
+    if include_demographic:
+        content_parts.append(f"\n{random.choice(DEMOGRAPHIC_TEMPLATES)()}")
+    
+    # If no specific content was added, add at least one random type to ensure content
+    if not (include_tin or include_keyword or include_demographic):
+        # Fallback: randomly choose one type
+        choice = random.choice(['tin', 'keyword', 'demographic'])
+        if choice == 'tin':
+            if random.random() < 0.5:
+                content_parts.append(f"\n{random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
+            else:
+                content_parts.append(f"\n{random.choice(TIN_PATTERNS)()}")
         elif choice == 'keyword':
             content_parts.append(f"\n{random.choice(TIN_KEYWORDS)} Number: {random.choice(TIN_PATTERNS)()}")
-        else:  # demographic
+        else:
             content_parts.append(f"\n{random.choice(DEMOGRAPHIC_TEMPLATES)()}")
     
     # Add more regular content
@@ -257,6 +307,10 @@ num_with_tin = int(NUM_EMAILS * TIN_PERCENTAGE)
 # Create list to track which emails will have TIN fragments
 tin_indices = set(random.sample(range(NUM_EMAILS), num_with_tin))
 
+# Ensure about 2% of emails have both 'tin' and 'demographic'
+num_tin_and_demo = int(NUM_EMAILS * 0.02)
+tin_and_demo_indices = set(random.sample(list(tin_indices), min(num_tin_and_demo, len(tin_indices))))
+
 for i in range(NUM_EMAILS):
     if i % 5000 == 0:
         print(f"Progress: {i}/{NUM_EMAILS} emails generated...")
@@ -270,6 +324,66 @@ for i in range(NUM_EMAILS):
         if not has_tin_body and not has_tin_attachment:
             has_tin_body = True  # Default to body if neither was selected
     
+    # Determine which types to include for body
+    if has_tin_body:
+        # If this email should have both tin and demographic (2% requirement)
+        if i in tin_and_demo_indices:
+            include_tin_body = True
+            include_keyword_body = random.random() < 0.3  # 30% chance
+            include_demographic_body = True  # Always include for these emails
+        else:
+            # Independent selection for each type
+            include_tin_body = random.random() < 0.8  # 80% chance
+            include_keyword_body = random.random() < 0.4  # 40% chance
+            include_demographic_body = random.random() < 0.3  # 30% chance
+            
+            # Ensure at least one type is selected
+            if not (include_tin_body or include_keyword_body or include_demographic_body):
+                include_tin_body = True  # Default to TIN
+    else:
+        include_tin_body = False
+        include_keyword_body = False
+        include_demographic_body = False
+    
+    # Determine which types to include for attachment
+    if has_tin_attachment:
+        # If this email should have both tin and demographic (2% requirement)
+        # Only force it if body doesn't already have it, or if body doesn't have TIN content
+        if i in tin_and_demo_indices:
+            include_tin_attachment = True
+            include_keyword_attachment = random.random() < 0.3  # 30% chance
+            # Include demographic if body doesn't have it, or if body doesn't have TIN
+            include_demographic_attachment = not include_demographic_body or not has_tin_body
+        else:
+            # Independent selection for each type
+            include_tin_attachment = random.random() < 0.8  # 80% chance
+            include_keyword_attachment = random.random() < 0.4  # 40% chance
+            include_demographic_attachment = random.random() < 0.3  # 30% chance
+            
+            # Ensure at least one type is selected
+            if not (include_tin_attachment or include_keyword_attachment or include_demographic_attachment):
+                include_tin_attachment = True  # Default to TIN
+    else:
+        include_tin_attachment = False
+        include_keyword_attachment = False
+        include_demographic_attachment = False
+    
+    # Final check: if email is in tin_and_demo_indices, ensure both appear in at least one field
+    if i in tin_and_demo_indices:
+        if has_tin_body and not (include_tin_body and include_demographic_body):
+            # Ensure both in body
+            include_tin_body = True
+            include_demographic_body = True
+        elif has_tin_attachment and not (include_tin_attachment and include_demographic_attachment):
+            # Ensure both in attachment
+            include_tin_attachment = True
+            include_demographic_attachment = True
+        elif not has_tin_body and not has_tin_attachment:
+            # If somehow neither field has TIN, add to body
+            has_tin_body = True
+            include_tin_body = True
+            include_demographic_body = True
+    
     email = {
         'from': generate_email_address(),
         'to': generate_email_address(),
@@ -278,8 +392,18 @@ for i in range(NUM_EMAILS):
         'subject': generate_subject(),
         'date': generate_date(),
         'message_id': generate_message_id(),
-        'body': generate_body(has_tin=has_tin_body),
-        'attachment_content': generate_attachment_content(has_tin=has_tin_attachment),
+        'body': generate_body(
+            has_tin=has_tin_body,
+            include_tin=include_tin_body,
+            include_keyword=include_keyword_body,
+            include_demographic=include_demographic_body
+        ),
+        'attachment_content': generate_attachment_content(
+            has_tin=has_tin_attachment,
+            include_tin=include_tin_attachment,
+            include_keyword=include_keyword_attachment,
+            include_demographic=include_demographic_attachment
+        ),
         'body_has_tin': 1 if has_tin_body else 0,
         'attachment_has_tin': 1 if has_tin_attachment else 0,
     }

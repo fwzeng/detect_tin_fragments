@@ -12,3 +12,17 @@ Please update the TIN_PATTERNS to include partial TINs, which can be
 (3) only the first 3 visible
 (4) the masked part could have various masking characters
 (5) include all the possible patterns of TIN fragments you can think of
+
+Improve the code, in particular but not limit to the functions "generate_body" and "generate_attachment_content", so that 
+(1) When choice == 'tin' it doesn't always insert keywords as well
+(2) For a particular email, it could have none, only one, or any combination of 'tin', 'keyword' and 'demographic' inserted.
+(3) About 2% of the emails should have both 'tin' and 'demographic' inserted.
+
+
+
+
+
+
+
+
+
