@@ -19,7 +19,14 @@ Improve the code, in particular but not limit to the functions "generate_body" a
 (3) About 2% of the emails should have both 'tin' and 'demographic' inserted.
 
 
+2. Detection of TIN fragments using LLM
 
+Create a separate python script that uses the most appropriate LLM to detect those emails with any TIN fragments in the "body" field of the email in the synthetic_email_dataset just generated. If you think the following pipeline is the most efficient, please adopt it. If not, improve the pipeline based on your thoughts.  
+(1) First filter out any emails that don't have any digits in the body. 
+(2) Then use regex to identify whether the body field has TIN fragments. 
+(3) Finally, use LLM to classify the body field for the rest of the emails that have TIN fragments in the body field.
+At the end, put all the results together. The final output should include all the rows and columns of the original synthetic_email_dataset, a column showing if the email body is identified as having TIN fragments by regex, and another column showing if the email body is identified as having TIN fragments by the LLM. 
+The code should also evaluate the performance of the pipeline using the 'body_has_tin' fields.
 
 
 
