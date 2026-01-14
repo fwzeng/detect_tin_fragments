@@ -419,7 +419,9 @@ for i in range(NUM_EMAILS):
 df = pd.DataFrame(emails)
 
 # Save to CSV
-output_file = 'synthetic_email_dataset.csv'
+import os
+parent_dir = os.path.dirname(os.getcwd())
+output_file = os.path.join(parent_dir, 'Data', 'synthetic_email_dataset.csv')
 print(f"\nSaving dataset to {output_file}...")
 df.to_csv(output_file, index=False, encoding='utf-8')
 
@@ -429,4 +431,6 @@ print(f"Total emails: {len(df)}")
 print(f"Emails with TIN in body: {df['body_has_tin'].sum()} ({df['body_has_tin'].sum()/len(df)*100:.2f}%)")
 print(f"Emails with TIN in attachment: {df['attachment_has_tin'].sum()} ({df['attachment_has_tin'].sum()/len(df)*100:.2f}%)")
 print(f"Emails with TIN in either field: {(df['body_has_tin'] | df['attachment_has_tin']).sum()} ({(df['body_has_tin'] | df['attachment_has_tin']).sum()/len(df)*100:.2f}%)")
+print(f"Emails with TIN and demographic in body: {(df['body_has_tin'] & df['body_has_demographic']).sum()} ({(df['body_has_tin'] & df['body_has_demographic']).sum()/len(df)*100:.2f}%)")
+print(f"Emails with TIN and demographic in attachment: {(df['attachment_has_tin'] & df['attachment_has_demographic']).sum()} ({(df['attachment_has_tin'] & df['attachment_has_demographic']).sum()/len(df)*100:.2f}%)")
 print(f"\nFile saved: {output_file}")
