@@ -40,17 +40,17 @@ TIN_PATTERNS = [
     lambda: f"EIN: {random.randint(10, 99)}-{random.randint(1000000, 9999999)}",
     
     # Last 4 visible (first 5 masked) - with dashes
-    lambda: f"{get_masking_char()*3}-{get_masking_char()*2}-{get_last_four()}",  # ***-**-1234
-    lambda: f"{get_masking_char()*3}-{get_masking_char()*2}-{get_last_four()}",  # XXX-XX-1234
-    lambda: f"{get_masking_char()*3}-{get_masking_char()*2}-{get_last_four()}",  # ###-##-1234
-    lambda: f"***-**-{get_last_four()}",  # Explicit asterisks
-    lambda: f"XXX-XX-{get_last_four()}",  # Explicit X
-    lambda: f"###-##-{get_last_four()}",  # Explicit hash
+    lambda: f"***-**-{get_last_four()}",  # Explicit asterisks: ***-**-1234
+    lambda: f"XXX-XX-{get_last_four()}",  # Explicit X: XXX-XX-1234
+    lambda: f"xxx-xx-{get_last_four()}",  # Explicit x
+    lambda: f"###-##-{get_last_four()}",  # Explicit hash: ###-##-1234
+    lambda: f"{get_masking_char()*3}-{get_masking_char()*2}-{get_last_four()}",  # Random masking chars
     
     # Last 4 visible (first 5 masked) - without dashes
     lambda: f"{get_masking_char()*5}{get_last_four()}",  # *****1234
     lambda: f"*****{get_last_four()}",  # Explicit asterisks
     lambda: f"XXXXX{get_last_four()}",  # Explicit X
+    lambda: f"xxxxx{get_last_four()}",  # Explicit X
     lambda: f"#####{get_last_four()}",  # Explicit hash
     
     # Last 4 visible with spaces
@@ -83,6 +83,7 @@ TIN_PATTERNS = [
     lambda: f"{get_masking_char()*3}-{get_middle_two()}-{get_masking_char()*4}",  # ***-45-****
     lambda: f"***-{get_middle_two()}-****",  # Explicit asterisks
     lambda: f"XXX-{get_middle_two()}-XXXX",  # Explicit X
+    lambda: f"xxx-{get_middle_two()}-xxxx",  # Explicit X
     
     # Mixed patterns - first 3 and last 4 visible
     lambda: f"{get_first_three()}-{get_masking_char()*2}-{get_last_four()}",  # 123-**-5678
@@ -120,9 +121,9 @@ TIN_PATTERNS = [
     lambda: f"{get_first_three()[0]}{get_masking_char()*2}-{get_middle_two()}-{get_last_four()}",  # Partial first: 1**-45-6789
     
     # Very partial patterns
-    lambda: f"***-{get_middle_two()}-***",  # Only middle visible: ***-45-***
-    lambda: f"{get_first_three()}-***-***",  # Only first visible: 123-***-***
-    lambda: f"***-***-{get_last_four()}",  # Only last visible: ***-***-1234
+    lambda: f"***-{get_middle_two()}-****",  # Only middle visible: ***-45-***
+    lambda: f"{get_first_three()}-**-****",  # Only first visible: 123-***-***
+    lambda: f"***-**-{get_last_four()}",  # Only last visible: ***-***-1234
     
     # Patterns with text and masking
     lambda: f"SSN: {get_masking_char()*3}-{get_masking_char()*2}-{get_last_four()}",  # SSN: ***-**-1234
