@@ -1,0 +1,14 @@
+1. Generate a synthetic email dataset
+
+Please provide python code to generate a synthetic email dataset that meets the following requirements:
+
+(1) Contains 50000 emails with these fields: from, to, cc, bcc, subject, date, message_id, body, attachment_content
+(2) Randomly select <5% of the emails to insert TIN (Taxpayer Identification Number) fragments and/or demographic information (e.g., name, city, state, address, workplace, phone number, etc.) and/or keywords (e.g., "TIN", "ID", "Social", "S.S.", "SSN", etc.) to the body or attachment_content. Add 2 columns, one for the body field the other for the attachment content field, to tell which emails have TIN fragments inserted (i.e., use 1 if TIN fragments are insert and 0 if not). 
+(3) Write the synthetic data to a .csv file 
+
+Please update the TIN_PATTERNS to include partial TINs, which can be 
+(1) first 5 digits masked, last 4 visible
+(2) only the last 4 must be hidden
+(3) only the first 3 visible
+(4) the masked part could have various masking characters
+(5) include all the possible patterns of TIN fragments you can think of
