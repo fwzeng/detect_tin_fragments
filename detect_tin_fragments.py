@@ -14,17 +14,22 @@ from groq import Groq
 from sklearn.metrics import precision_score, recall_score, f1_score, confusion_matrix, classification_report
 import numpy as np
 import time
+import sys
 
 # Configuration
 GROQ_API_KEY = os.getenv('GROQ_API_KEY')  # Set this in your environment
-MODEL_NAME = 'llama-3.1-8b-instant'  # Free model via Groq - fast and good for classification
-INPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Output', 'synthetic_email_dataset.csv')
-OUTPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Output', f'detected_tin_fragments_{MODEL_NAME}.csv')
+MODEL_NAME = 'llama-3.1-70b-versatile'  # Free model via Groq - fast and good for classification
+INPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Data', 'synthetic_email_dataset.csv')
+OUTPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Output', f'detected_tin_fragments_{MODEL_NAME.replace("/", "_")}.csv')
+performance_output_file = os.path.join(os.path.dirname(os.getcwd()), 'Output', f'performance_{MODEL_NAME.replace("/", "_")}.txt')
 
 # Alternative free models available on Groq:
 # - 'llama-3.1-8b-instant' (fastest, recommended)
 # - 'llama-3.1-70b-versatile' (more capable, still free but slower)
 # - 'mixtral-8x7b-32768' (good alternative)
+# - 'llama-3.3-70b-versatile'
+# - 'deepseek-r1-distill-llama-70b'
+# - 'qwen/qwen3-32b'
 
 # Pipeline strategy:
 # LLM is only run on emails with digits that regex classified as negatives (no TIN detected).
@@ -182,52 +187,54 @@ def evaluate_performance(df: pd.DataFrame) -> None:
     y_regex = df['regex_detected_tin'].astype(int)
     y_llm = df['llm_detected_tin'].astype(int)
     
-    print("\n" + "="*80)
-    print("PERFORMANCE EVALUATION")
-    print("="*80)
+    original_stdout = sys.stdout # Save the original stdout
+
+    try:
+        # Use 'with' statement for proper file handling (ensures file is closed even on errors)
+        with open(performance_output_file, "w") as f:
+            sys.stdout = f
+
+            print("\n" + "="*80)
+            print("PERFORMANCE EVALUATION")
+            print("="*80)
+
+            print("\n" + "="*80)
+            print("PERFORMANCE EVALUATION")
+            print("="*80)
     
-    # Regex performance
-    print("\n--- REGEX DETECTION ---")
-    print(f"True Positives: {((y_true == 1) & (y_regex == 1)).sum()}")
-    print(f"False Positives: {((y_true == 0) & (y_regex == 1)).sum()}")
-    print(f"True Negatives: {((y_true == 0) & (y_regex == 0)).sum()}")
-    print(f"False Negatives: {((y_true == 1) & (y_regex == 0)).sum()}")
-    print(f"\nPrecision: {precision_score(y_true, y_regex, zero_division=0):.4f}")
-    print(f"Recall: {recall_score(y_true, y_regex, zero_division=0):.4f}")
-    print(f"F1 Score: {f1_score(y_true, y_regex, zero_division=0):.4f}")
-    print("\nConfusion Matrix:")
-    print(confusion_matrix(y_true, y_regex))
+            # Regex performance
+            print("\n--- REGEX DETECTION ---")
+            print(f"True Positives: {((y_true == 1) & (y_regex == 1)).sum()}")
+            print(f"False Positives: {((y_true == 0) & (y_regex == 1)).sum()}")
+            print(f"True Negatives: {((y_true == 0) & (y_regex == 0)).sum()}")
+            print(f"False Negatives: {((y_true == 1) & (y_regex == 0)).sum()}")
+            print(f"\nPrecision: {precision_score(y_true, y_regex, zero_division=0):.4f}")
+            print(f"Recall: {recall_score(y_true, y_regex, zero_division=0):.4f}")
+            print(f"F1 Score: {f1_score(y_true, y_regex, zero_division=0):.4f}")
+            print("\nConfusion Matrix:")
+            print(confusion_matrix(y_true, y_regex))    
     
-    # LLM performance
-    print("\n--- LLM DETECTION ---")
-    print(f"True Positives: {((y_true == 1) & (y_llm == 1)).sum()}")
-    print(f"False Positives: {((y_true == 0) & (y_llm == 1)).sum()}")
-    print(f"True Negatives: {((y_true == 0) & (y_llm == 0)).sum()}")
-    print(f"False Negatives: {((y_true == 1) & (y_llm == 0)).sum()}")
-    print(f"\nPrecision: {precision_score(y_true, y_llm, zero_division=0):.4f}")
-    print(f"Recall: {recall_score(y_true, y_llm, zero_division=0):.4f}")
-    print(f"F1 Score: {f1_score(y_true, y_llm, zero_division=0):.4f}")
-    print("\nConfusion Matrix:")
-    print(confusion_matrix(y_true, y_llm))
+            # Combined pipeline performance (regex OR LLM)
+            y_combined = ((y_regex == 1) | (y_llm == 1)).astype(int)
+            print("\n--- COMBINED PIPELINE (Regex OR LLM) ---")
+            print(f"True Positives: {((y_true == 1) & (y_combined == 1)).sum()}")
+            print(f"False Positives: {((y_true == 0) & (y_combined == 1)).sum()}")
+            print(f"True Negatives: {((y_true == 0) & (y_combined == 0)).sum()}")
+            print(f"False Negatives: {((y_true == 1) & (y_combined == 0)).sum()}")
+            print(f"\nPrecision: {precision_score(y_true, y_combined, zero_division=0):.4f}")
+            print(f"Recall: {recall_score(y_true, y_combined, zero_division=0):.4f}")
+            print(f"F1 Score: {f1_score(y_true, y_combined, zero_division=0):.4f}")
+            print("\nConfusion Matrix:")
+            print(confusion_matrix(y_true, y_combined))
     
-    # Combined pipeline performance (regex OR LLM)
-    y_combined = ((y_regex == 1) | (y_llm == 1)).astype(int)
-    print("\n--- COMBINED PIPELINE (Regex OR LLM) ---")
-    print(f"True Positives: {((y_true == 1) & (y_combined == 1)).sum()}")
-    print(f"False Positives: {((y_true == 0) & (y_combined == 1)).sum()}")
-    print(f"True Negatives: {((y_true == 0) & (y_combined == 0)).sum()}")
-    print(f"False Negatives: {((y_true == 1) & (y_combined == 0)).sum()}")
-    print(f"\nPrecision: {precision_score(y_true, y_combined, zero_division=0):.4f}")
-    print(f"Recall: {recall_score(y_true, y_combined, zero_division=0):.4f}")
-    print(f"F1 Score: {f1_score(y_true, y_combined, zero_division=0):.4f}")
-    print("\nConfusion Matrix:")
-    print(confusion_matrix(y_true, y_combined))
+            # Detailed classification report
+            print("\n--- DETAILED CLASSIFICATION REPORT (LLM) ---")
+            print(classification_report(y_true, y_llm, target_names=['No TIN', 'Has TIN']))
     
-    # Detailed classification report
-    print("\n--- DETAILED CLASSIFICATION REPORT (LLM) ---")
-    print(classification_report(y_true, y_llm, target_names=['No TIN', 'Has TIN']))
-    
-    print("\n" + "="*80)
+            print("\n" + "="*80)
+
+    finally:
+        sys.stdout = original_stdout   # Restore stdout even if an error occurs  
 
 
 def main():
@@ -235,6 +242,10 @@ def main():
     print("="*80)
     print("TIN FRAGMENT DETECTION PIPELINE")
     print("="*80)
+
+    print(f"MODEL_NAME: {MODEL_NAME}")
+    print(f"INPUT_FILE: {INPUT_FILE}")
+    print(f"OUTPUT_FILE: {OUTPUT_FILE}")
     
     # Load dataset
     print(f"\n[1/5] Loading dataset from: {INPUT_FILE}")
