@@ -21,6 +21,11 @@ pip install -r requirements.txt
    - Sign up at: https://console.groq.com/
    - Get your free API key
    - Set it in your environment:
+
+```powershell
+$env:GROQ_API_KEY = "your-api-key-here"
+```
+
 ```bash
 export GROQ_API_KEY='your-api-key-here'
 ```

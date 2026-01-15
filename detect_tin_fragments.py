@@ -13,12 +13,13 @@ import time
 from groq import Groq
 from sklearn.metrics import precision_score, recall_score, f1_score, confusion_matrix, classification_report
 import numpy as np
+import time
 
 # Configuration
-INPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Data', 'synthetic_email_dataset.csv')
-OUTPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Data', 'detected_tin_fragments.csv')
 GROQ_API_KEY = os.getenv('GROQ_API_KEY')  # Set this in your environment
 MODEL_NAME = 'llama-3.1-8b-instant'  # Free model via Groq - fast and good for classification
+INPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Output', 'synthetic_email_dataset.csv')
+OUTPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Output', f'detected_tin_fragments_{MODEL_NAME}.csv')
 
 # Alternative free models available on Groq:
 # - 'llama-3.1-8b-instant' (fastest, recommended)
@@ -281,6 +282,8 @@ def main():
         print("Get a free API key at: https://console.groq.com/")
         print("You can set it using: export GROQ_API_KEY='your-key-here'")
     else:
+        start_llm = time.perf_counter()
+
         batch_size = 100
         
         # Trust regex positives - set LLM detection to match regex detection
@@ -309,6 +312,10 @@ def main():
             if batch_idx % 10 == 0:
                 time.sleep(0.1)
     
+        end_llm = time.perf_counter()
+        elapsed_minutes = (end_llm - start_llm) / 60
+        print(f"Elapsed time: {elapsed_minutes:.4f} minutes")
+
     # Step 4: Save results
     print(f"\n[5/5] Saving results to: {OUTPUT_FILE}")
     
