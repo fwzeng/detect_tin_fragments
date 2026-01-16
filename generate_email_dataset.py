@@ -45,7 +45,7 @@ TIN_PATTERNS = [
     lambda: f"xxx-xx-{get_last_four()}",  # Explicit x
     lambda: f"###-##-{get_last_four()}",  # Explicit hash: ###-##-1234
     lambda: f"{get_masking_char()*3}-{get_masking_char()*2}-{get_last_four()}",  # Random masking chars
-    
+
     # Last 4 visible (first 5 masked) - without dashes
     lambda: f"{get_masking_char()*5}{get_last_four()}",  # *****1234
     lambda: f"*****{get_last_four()}",  # Explicit asterisks
@@ -205,7 +205,7 @@ def generate_body(has_tin=False, include_tin=False, include_keyword=False, inclu
     if include_tin:
         # Sometimes include TIN with keyword, sometimes without
         if random.random() < 0.5:  # 50% chance to include keyword with TIN
-            body_parts.append(f"\n\nPlease find my {random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
+            body_parts.append(f"\n\n{random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
         else:
             # TIN without explicit keyword
             body_parts.append(f"\n\n{random.choice(TIN_PATTERNS)()}")
@@ -223,7 +223,7 @@ def generate_body(has_tin=False, include_tin=False, include_keyword=False, inclu
         choice = random.choice(['tin', 'keyword', 'demographic'])
         if choice == 'tin':
             if random.random() < 0.5:
-                body_parts.append(f"\n\nPlease find my {random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
+                body_parts.append(f"\n\n{random.choice(TIN_KEYWORDS)}: {random.choice(TIN_PATTERNS)()}")
             else:
                 body_parts.append(f"\n\n{random.choice(TIN_PATTERNS)()}")
         elif choice == 'keyword':
@@ -404,13 +404,13 @@ for i in range(NUM_EMAILS):
             include_keyword=include_keyword_attachment,
             include_demographic=include_demographic_attachment
         ),
-        'body_has_tin': 1 if has_tin_body else 0,
+        'body_has_tin': 1 if include_tin_body else 0,
         'body_has_demographic': 1 if include_demographic_body else 0,
         'body_has_keyword': 1 if include_keyword_body else 0,
-        'attachment_has_tin': 1 if has_tin_attachment else 0, 
+        'attachment_has_tin': 1 if include_tin_attachment else 0, 
         'attachment_has_demographic': 1 if include_demographic_attachment else 0,
         'attachment_has_keyword': 1 if include_keyword_attachment else 0,
-        'email_has_tin': 1 if has_tin_body or has_tin_attachment else 0,
+        'email_has_tin': 1 if include_tin_body or include_tin_attachment else 0,
     }
     
     emails.append(email)
