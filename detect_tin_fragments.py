@@ -18,7 +18,7 @@ import sys
 
 # Configuration
 GROQ_API_KEY = os.getenv('GROQ_API_KEY')  # Set this in your environment
-MODEL_NAME = 'llama-3.1-70b-versatile'  # Free model via Groq - fast and good for classification
+MODEL_NAME = 'llama-3.1-8b-instant'  # Free model via Groq - fast and good for classification
 INPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Data', 'synthetic_email_dataset.csv')
 OUTPUT_FILE = os.path.join(os.path.dirname(os.getcwd()), 'Output', f'detected_tin_fragments_{MODEL_NAME.replace("/", "_")}.csv')
 performance_output_file = os.path.join(os.path.dirname(os.getcwd()), 'Output', f'performance_{MODEL_NAME.replace("/", "_")}.txt')
@@ -26,8 +26,8 @@ performance_output_file = os.path.join(os.path.dirname(os.getcwd()), 'Output', f
 # Alternative free models available on Groq:
 # - 'llama-3.1-8b-instant' (fastest, recommended)
 # - 'llama-3.1-70b-versatile' (more capable, still free but slower)
-# - 'mixtral-8x7b-32768' (good alternative)
 # - 'llama-3.3-70b-versatile'
+# - 'mixtral-8x7b-32768' (good alternative)
 # - 'deepseek-r1-distill-llama-70b'
 # - 'qwen/qwen3-32b'
 
@@ -121,14 +121,55 @@ def detect_tin_with_llm(text: str, client: Groq, model: str = MODEL_NAME, max_re
     
     prompt = """You are a security expert analyzing email content for Taxpayer Identification Number (TIN) fragments.
 
-A TIN fragment can be:
-- Full SSN/TIN (e.g., 123-45-6789, 123456789)
-- Partial/masked TINs (e.g., ***-**-1234, 123-45-****, 123-**-****)
-- TINs with keywords (e.g., "SSN: 123-45-6789", "TIN: ***-**-1234")
-- TINs mentioned in text (e.g., "Last 4: 1234", "SSN ending in 5678")
-- EIN patterns (e.g., 12-3456789)
+A TIN fragment includes ANY identifier that appears to represent all or part of a 9-digit tax identifier, even if masked or partially redacted.
 
-Note: Regular phone numbers, dates, zip codes, or other non-TIN numeric patterns should NOT be considered TIN fragments.
+A TIN fragment can be:
+
+1. Full SSN/TIN
+   - Examples: 123-45-6789, 123456789
+
+2. Partially or fully masked SSN/TIN formats
+   - Masking characters may include: *, X, x, _, #
+   - Examples:
+     - ***-**-1234
+     - 123-45-****
+     - ***-75-****
+     - ___-17-xxxx
+     - XXX-18-____
+     - ###-##-####
+     - 52075****
+     - 588******
+     - 50358****
+     - 156######
+     - ---4724947
+
+3. SSN/TIN patterns with inconsistent or extra separators
+   - Examples:
+     - 723----####
+     - 88354----
+     - 22--------
+     - ###----####
+     - ---#######
+
+4. TINs referenced with or without keywords
+   - Examples:
+     - "SSN: 123-45-6789"
+     - "TIN: ***-**-1234"
+     - "SSN ending in 5678"
+     - "Last 4: 1234"
+
+5. EIN formats
+   - Examples: 12-3456789, **-#######
+
+Important guidance:
+- Treat any standalone masked or partially numeric identifier that clearly resembles a 9-digit SSN/TIN structure as a TIN fragment, even if no keyword is present.
+- Be conservative but do NOT require the presence of the words “SSN” or “TIN” if the structure strongly matches a masked SSN/TIN.
+
+Explicit exclusions (do NOT flag these):
+- Phone numbers (e.g., (954)477-0655, 923.498.4196x012)
+- Dates
+- ZIP codes or addresses
+- Account numbers that do NOT resemble a 9-digit SSN/TIN structure
 
 Analyze the following email body text and determine if it contains any TIN fragments.
 
@@ -138,7 +179,9 @@ Email body:
 Respond with ONLY a JSON object in this exact format:
 {{"has_tin": true/false, "reasoning": "brief explanation"}}
 
-Do not include any other text before or after the JSON.""".format(str(text)[:4000])  # Limit text length
+Do not include any other text before or after the JSON.
+""".format(str(text)[:4000])
+
     
     for attempt in range(max_retries):
         try:
@@ -193,10 +236,6 @@ def evaluate_performance(df: pd.DataFrame) -> None:
         # Use 'with' statement for proper file handling (ensures file is closed even on errors)
         with open(performance_output_file, "w") as f:
             sys.stdout = f
-
-            print("\n" + "="*80)
-            print("PERFORMANCE EVALUATION")
-            print("="*80)
 
             print("\n" + "="*80)
             print("PERFORMANCE EVALUATION")
