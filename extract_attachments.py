@@ -24,6 +24,8 @@ import os
 from multiprocessing import Process, Queue
 import traceback
 import time
+import subprocess
+import tempfile
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -190,26 +192,67 @@ def extract_mbox(path: Path) -> str:
 
 # ---------- DOC (Old Word format) ----------
 
+def extract_doc_via_libreoffice(path: Path) -> str:
+    """
+    Convert legacy .doc to text using LibreOffice headless mode.
+    """
+    with tempfile.TemporaryDirectory() as tmpdir:
+        cmd = [
+            "soffice",
+            "--headless",
+            "--convert-to", "txt:Text",
+            "--outdir", tmpdir,
+            str(path)
+        ]
+
+        result = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=30
+        )
+
+        if result.returncode != 0:
+            return f"[EXTRACTION_ERROR] LibreOffice failed: {result.stderr.strip()}"
+
+        output_files = list(Path(tmpdir).glob("*.txt"))
+        if not output_files:
+            return "[EXTRACTION_ERROR] LibreOffice produced no output file"
+
+        text = output_files[0].read_text(errors="ignore")
+        if not text.strip():
+            return "[EXTRACTION_ERROR] LibreOffice produced empty output"
+
+        return text
+
+
 def extract_doc(path: Path) -> str:
-    """Extract text from old .doc files (not .docx)"""
+    """
+    Robust extraction for legacy .doc files.
+    """
+
+    # Method 1: LibreOffice (primary)
+    text = extract_doc_via_libreoffice(path)
+    if not text.startswith("[EXTRACTION_ERROR]"):
+        return text
+
+    # Method 2: antiword (optional fallback)
     try:
-        # Try using python-docx2txt (handles old .doc format)
-        import docx2txt
-        text = docx2txt.process(str(path))
-        return text if text else "[EXTRACTION_ERROR] No text extracted from .doc file"
-    except ImportError:
-        try:
-            # Fallback: Try using antiword via subprocess (if installed)
-            import subprocess
-            result = subprocess.run(['antiword', str(path)], capture_output=True, text=True, timeout=30)
-            if result.returncode == 0:
-                return result.stdout
-            else:
-                return f"[EXTRACTION_ERROR] antiword failed: {result.stderr}"
-        except:
-            return "[EXTRACTION_ERROR] python-docx2txt not installed. Install with: pip install python-docx2txt"
-    except Exception as e:
-        return f"[EXTRACTION_ERROR] {str(e)}"
+        result = subprocess.run(
+            ["antiword", str(path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=20
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout
+        return f"[EXTRACTION_ERROR] antiword failed: {result.stderr.strip()}"
+    except FileNotFoundError:
+        return "[EXTRACTION_ERROR] antiword not installed"
+    except subprocess.TimeoutExpired:
+        return "[EXTRACTION_ERROR] antiword timed out"
 
 
 # ---------- DOCM / DOTM (Word with macros) ----------
