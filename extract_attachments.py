@@ -227,17 +227,59 @@ def extract_doc_via_libreoffice(path: Path) -> str:
         return text
 
 
+def looks_like_text(s: str) -> bool:
+    if len(s.strip()) < 100:
+        return False
+
+    printable = sum(c.isprintable() for c in s)
+    return printable / max(len(s), 1) > 0.9
+
+
 def extract_doc(path: Path) -> str:
     """
     Robust extraction for legacy .doc files.
+    Handles:
+    - UTF-16 text (with or without BOM)
+    - UTF-8 / ANSI text
+    - Real binary Word .doc
     """
 
-    # Method 1: LibreOffice (primary)
+    try:
+        raw = path.read_bytes()
+    except Exception as e:
+        return f"[EXTRACTION_ERROR] Cannot read file bytes: {e}"
+
+    # STEP 1: Try UTF-16-LE directly (NO HEURISTICS)
+    try:
+        text = raw.decode("utf-16-le", errors="ignore")
+        if looks_like_text(text):
+            return text
+    except Exception:
+        pass
+
+    # STEP 2: Try UTF-16-BE
+    try:
+        text = raw.decode("utf-16-be", errors="ignore")
+        if looks_like_text(text):
+            return text
+    except Exception:
+        pass
+
+    # STEP 3: Try UTF-8 / Windows-1252
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            text = raw.decode(encoding, errors="ignore")
+            if looks_like_text(text):
+                return text
+        except Exception:
+            pass
+
+    # STEP 4: LibreOffice (real Word binaries only)
     text = extract_doc_via_libreoffice(path)
     if not text.startswith("[EXTRACTION_ERROR]"):
         return text
 
-    # Method 2: antiword (optional fallback)
+    # STEP 5: antiword fallback
     try:
         result = subprocess.run(
             ["antiword", str(path)],
@@ -418,74 +460,51 @@ EXTRACTOR_MAP = {
     ".tif": extract_image,
 }
 
-def _subprocess_extract(extractor, path: Path, queue: Queue):
-    """
-    Runs inside a subprocess.
-    NEVER print from here.
-    """
+
+def _subprocess_extract(extractor, path: Path, output_path: Path):
     try:
-        result = extractor(path)
-        queue.put({
-            "ok": True,
-            "result": result
-        })
+        text = extractor(path)
+        output_path.write_text(text or "", encoding="utf-8", errors="ignore")
     except Exception as e:
-        queue.put({
-            "ok": False,
-            "error": f"{type(e).__name__}: {e}",
-            "traceback": traceback.format_exc()
-        })
+        output_path.write_text(
+            f"[EXTRACTION_ERROR] {e}",
+            encoding="utf-8",
+            errors="ignore"
+        )
 
 
-def extract_file(
-    path: Path,
-    timeout_seconds: int = 30
-) -> str:
-    """
-    Safely extract text from a file using subprocess isolation.
-
-    Guarantees:
-    - Will not hang forever
-    - Will not crash the main process
-    - Will return a string in all cases
-    """
-
+def extract_file(path: Path, timeout_seconds: int = 30) -> str:
     ext = path.suffix.lower()
     extractor = EXTRACTOR_MAP.get(ext)
 
     if not extractor:
-        return f"[EXTRACTION_ERROR] No extractor available for extension: {ext}"
+        return f"[EXTRACTION_ERROR] No extractor for {ext}"
 
-    queue = Queue()
-    process = Process(
-        target=_subprocess_extract,
-        args=(extractor, path, queue),
-        daemon=True
-    )
+    with tempfile.TemporaryDirectory() as tmpdir:
+        output_file = Path(tmpdir) / "result.txt"
 
-    start_time = time.time()
-    process.start()
-    process.join(timeout_seconds)
+        p = Process(
+            target=_subprocess_extract,
+            args=(extractor, path, output_file),
+            daemon=True
+        )
 
-    # Timeout
-    if process.is_alive():
-        process.terminate()
-        process.join()
-        return f"[EXTRACTION_ERROR] Timeout after {timeout_seconds}s"
+        p.start()
+        p.join(timeout_seconds)
 
-    # No result returned (process crashed / segfault)
-    if queue.empty():
-        return "[EXTRACTION_ERROR] Subprocess exited without returning a result"
+        if p.is_alive():
+            p.terminate()
+            return "[EXTRACTION_ERROR] Timeout"
 
-    payload = queue.get()
+        if not output_file.exists():
+            return "[EXTRACTION_ERROR] No output produced"
 
-    if payload.get("ok"):
-        result = payload.get("result", "")
-        if result and not result.startswith("[EXTRACTION_ERROR]"):
-            return result
-        return result or "[EXTRACTION_ERROR] Empty result"
-    else:
-        return f"[EXTRACTION_ERROR] {payload.get('error')}"
+        text = output_file.read_text(errors="ignore")
+        if not text.strip():
+            return "[EXTRACTION_ERROR] Empty result"
+
+        return text
+
 
 TIMEOUT_BY_EXT = {
     ".pdf": 30,
