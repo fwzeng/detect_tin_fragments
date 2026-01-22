@@ -26,6 +26,8 @@ import traceback
 import time
 import subprocess
 import tempfile
+import zipfile
+import re
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -52,59 +54,107 @@ def extract_docx(path: Path) -> str:
 
 # ---------- XLSX / XLA / XLTX ----------
 
+def extract_xlsx_via_libreoffice(path: Path) -> str:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        cmd = [
+            SOFFICE,
+            "--headless",
+            "--convert-to", "txt",
+            "--outdir", tmpdir,
+            str(path)
+        ]
+        try:
+            subprocess.run(cmd, timeout=120, check=True)
+        except Exception:
+            return "[EXTRACTION_ERROR] LibreOffice failed XLSX"
+
+        files = list(Path(tmpdir).glob("*.txt"))
+        if not files:
+            return "[EXTRACTION_ERROR] LibreOffice produced no XLSX output"
+
+        return files[0].read_text(errors="ignore")
+
+
+def extract_xlsx_raw_xml(path: Path) -> str:
+    texts = []
+
+    try:
+        with zipfile.ZipFile(path) as z:
+            # Read shared strings first
+            shared = []
+            if "xl/sharedStrings.xml" in z.namelist():
+                xml = z.read("xl/sharedStrings.xml").decode("utf-8", errors="ignore")
+                shared = re.findall(r"<t[^>]*>(.*?)</t>", xml)
+
+            # Read all sheets
+            for name in z.namelist():
+                if name.startswith("xl/worksheets/") and name.endswith(".xml"):
+                    xml = z.read(name).decode("utf-8", errors="ignore")
+
+                    # Extract direct inline text
+                    texts += re.findall(r"<t[^>]*>(.*?)</t>", xml)
+
+                    # Extract shared string references
+                    for idx in re.findall(r'<v>(\d+)</v>', xml):
+                        i = int(idx)
+                        if i < len(shared):
+                            texts.append(shared[i])
+
+            # Extract metadata
+            for name in ["docProps/core.xml", "docProps/custom.xml"]:
+                if name in z.namelist():
+                    xml = z.read(name).decode("utf-8", errors="ignore")
+                    texts += re.findall(r">([^<>]{3,})<", xml)
+
+    except Exception as e:
+        return f"[EXTRACTION_ERROR] ZIP read failed: {e}"
+
+    # Clean garbage
+    texts = [t.strip() for t in texts if len(t.strip()) > 2]
+
+    return "\n".join(texts) if texts else "[EXTRACTION_ERROR] No text in XLSX XML"
+
+
 def extract_xlsx(path: Path) -> str:
-    """Extract text from Excel files (xlsx, xla, xltx) with multiple fallback methods"""
     rows = []
-    
-    # Method 1: Try openpyxl (best for xlsx)
+
+    # 1️⃣ openpyxl
     try:
         import openpyxl
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
         for sheet in wb.worksheets:
             for row in sheet.iter_rows(values_only=True):
-                row_text = "\t".join(str(cell) for cell in row if cell is not None)
-                if row_text.strip():
-                    rows.append(row_text)
+                line = "\t".join(str(c) for c in row if c is not None)
+                if line.strip():
+                    rows.append(line)
         wb.close()
         if rows:
             return "\n".join(rows)
-    except Exception as e:
+    except Exception:
         pass
 
-    
-    # Method 2: Try pandas (good fallback, handles some corrupted files)
+    # 2️⃣ pandas fallback
     try:
-        # Try reading all sheets
-        excel_file = pd.ExcelFile(path, engine='openpyxl')
-        for sheet_name in excel_file.sheet_names:
-            try:
-                df = pd.read_excel(excel_file, sheet_name=sheet_name, dtype=str, keep_default_na=False)
-                rows.append(f"Sheet: {sheet_name}")
-                rows.append(df.to_csv(index=False, sep='\t'))
-            except:
-                continue
+        excel = pd.ExcelFile(path, engine="openpyxl")
+        for s in excel.sheet_names:
+            df = pd.read_excel(excel, sheet_name=s, dtype=str)
+            rows.append(df.to_csv(sep="\t", index=False))
         if rows:
             return "\n".join(rows)
-    except Exception as e:
+    except Exception:
         pass
-    
-    # Method 3: Try xlrd for older Excel formats
-    try:
-        import xlrd
-        wb = xlrd.open_workbook(path)
-        for sheet in wb.sheets():
-            rows.append(f"Sheet: {sheet.name}")
-            for row_idx in range(sheet.nrows):
-                row_values = [str(cell.value) for cell in sheet.row(row_idx)]
-                rows.append("\t".join(row_values))
-        if rows:
-            return "\n".join(rows)
-    except Exception as e:
-        last_error = str(e)
-        pass
-    
-    # If all methods failed, return error
-    return f"[EXTRACTION_ERROR] Unable to read workbook: could not read strings from {path}. This is most probably because the workbook source files contain some invalid XML. All extraction methods (openpyxl, pandas, xlrd) failed."
+
+    # 3️⃣ LibreOffice (repairs corruption!)
+    text = extract_xlsx_via_libreoffice(path)
+    if not text.startswith("[EXTRACTION_ERROR]"):
+        return text
+
+    # 4️⃣ Raw ZIP scrape (last resort)
+    text = extract_xlsx_raw_xml(path)
+    if text.strip():
+        return text
+
+    return "[EXTRACTION_ERROR] All XLSX extraction methods failed"
 
 
 # ---------- CSV ----------
