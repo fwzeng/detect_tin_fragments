@@ -117,8 +117,30 @@ def extract_xlsx_raw_xml(path: Path) -> str:
 
 def extract_xlsx(path: Path) -> str:
     rows = []
+    ext = path.suffix.lower()
 
-    # 1️⃣ openpyxl
+    # 0️⃣ Legacy Binary Handler (.xla, .xls)
+    if ext in [".xla", ".xls"]:
+        try:
+            import xlrd
+            # Formatting_info=False is faster and avoids some errors with old files
+            book = xlrd.open_workbook(path, formatting_info=False)
+            for sheet in book.sheets():
+                for row_idx in range(sheet.nrows):
+                    # Extract values from each cell in the row
+                    row_values = [str(sheet.cell_value(row_idx, col_idx)) 
+                                 for col_idx in range(sheet.ncols) 
+                                 if sheet.cell_value(row_idx, col_idx) is not None]
+                    line = "\t".join(row_values)
+                    if line.strip():
+                        rows.append(line)
+            if rows:
+                return "\n".join(rows)
+        except Exception as e:
+            # If xlrd fails, we still have the LibreOffice fallback below
+            pass
+
+    # 1️⃣ openpyxl (Standard modern XLSX)
     try:
         import openpyxl
         wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
@@ -135,7 +157,9 @@ def extract_xlsx(path: Path) -> str:
 
     # 2️⃣ pandas fallback
     try:
-        excel = pd.ExcelFile(path, engine="openpyxl")
+        # Note: Added a check here to use 'xlrd' engine for .xla if needed
+        engine = "xlrd" if ext in [".xla", ".xls"] else "openpyxl"
+        excel = pd.ExcelFile(path, engine=engine)
         for s in excel.sheet_names:
             df = pd.read_excel(excel, sheet_name=s, dtype=str)
             rows.append(df.to_csv(sep="\t", index=False))
@@ -144,17 +168,18 @@ def extract_xlsx(path: Path) -> str:
     except Exception:
         pass
 
-    # 3️⃣ LibreOffice (repairs corruption!)
+    # 3️⃣ LibreOffice (The "Heavy Lifter" for legacy/broken files)
     text = extract_xlsx_via_libreoffice(path)
     if not text.startswith("[EXTRACTION_ERROR]"):
         return text
 
-    # 4️⃣ Raw ZIP scrape (last resort)
-    text = extract_xlsx_raw_xml(path)
-    if text.strip():
-        return text
+    # 4️⃣ Raw ZIP scrape (Only works for XML formats)
+    if ext not in [".xla", ".xls"]:
+        text = extract_xlsx_raw_xml(path)
+        if text.strip():
+            return text
 
-    return "[EXTRACTION_ERROR] All XLSX extraction methods failed"
+    return f"[EXTRACTION_ERROR] All extraction methods failed for {ext}"
 
 
 # ---------- CSV ----------
