@@ -192,47 +192,35 @@ def extract_mbox(path: Path) -> str:
 
 # ---------- DOC (Old Word format) ----------
 
+SOFFICE = r"C:\Program Files\LibreOffice\program\soffice.exe"
+
+
 def extract_doc_via_libreoffice(path: Path) -> str:
-    """
-    Convert legacy .doc to text using LibreOffice headless mode.
-    """
     with tempfile.TemporaryDirectory() as tmpdir:
         cmd = [
-            "soffice",
+            SOFFICE,
             "--headless",
-            "--convert-to", "txt:Text",
+            "--convert-to", "txt",
             "--outdir", tmpdir,
             str(path)
         ]
 
-        result = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=30
-        )
+        try:
+            subprocess.run(cmd, timeout=120, check=True)
+        except subprocess.TimeoutExpired:
+            return "[EXTRACTION_ERROR] LibreOffice timeout"
+        except Exception as e:
+            return f"[EXTRACTION_ERROR] LibreOffice failed: {e}"
 
-        if result.returncode != 0:
-            return f"[EXTRACTION_ERROR] LibreOffice failed: {result.stderr.strip()}"
+        # Wait for output file
+        tmpdir = Path(tmpdir)
+        for _ in range(50):
+            files = list(tmpdir.glob("*.txt"))
+            if files:
+                return files[0].read_text(errors="ignore")
+            time.sleep(0.1)
 
-        output_files = list(Path(tmpdir).glob("*.txt"))
-        if not output_files:
-            return "[EXTRACTION_ERROR] LibreOffice produced no output file"
-
-        text = output_files[0].read_text(errors="ignore")
-        if not text.strip():
-            return "[EXTRACTION_ERROR] LibreOffice produced empty output"
-
-        return text
-
-
-def looks_like_text(s: str) -> bool:
-    if len(s.strip()) < 100:
-        return False
-
-    printable = sum(c.isprintable() for c in s)
-    return printable / max(len(s), 1) > 0.9
+        return "[EXTRACTION_ERROR] LibreOffice produced no output"
 
 
 def extract_doc(path: Path) -> str:
@@ -249,52 +237,15 @@ def extract_doc(path: Path) -> str:
     except Exception as e:
         return f"[EXTRACTION_ERROR] Cannot read file bytes: {e}"
 
-    # STEP 1: Try UTF-16-LE directly (NO HEURISTICS)
-    try:
-        text = raw.decode("utf-16-le", errors="ignore")
+    if raw.startswith(b"\xD0\xCF\x11\xE0"):
+        return extract_doc_via_libreoffice(path)
+
+    for enc in ("utf-16-le", "utf-16-be", "utf-8", "cp1252"):
+        text = raw.decode(enc, errors="ignore")
         if text.strip():
             return text
-    except Exception:
-        pass
 
-    # STEP 2: Try UTF-16-BE
-    try:
-        text = raw.decode("utf-16-be", errors="ignore")
-        if text.strip():
-            return text
-    except Exception:
-        pass
-
-    # STEP 3: Try UTF-8 / Windows-1252
-    for encoding in ("utf-8", "cp1252"):
-        try:
-            text = raw.decode(enc, errors="ignore")
-            if text.strip():
-                return text
-        except Exception:
-            pass
-
-    # STEP 4: LibreOffice (real Word binaries only)
-    text = extract_doc_via_libreoffice(path)
-    if not text.startswith("[EXTRACTION_ERROR]"):
-        return text
-
-    # STEP 5: antiword fallback
-    try:
-        result = subprocess.run(
-            ["antiword", str(path)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=20
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout
-        return f"[EXTRACTION_ERROR] antiword failed: {result.stderr.strip()}"
-    except FileNotFoundError:
-        return "[EXTRACTION_ERROR] antiword not installed"
-    except subprocess.TimeoutExpired:
-        return "[EXTRACTION_ERROR] antiword timed out"
+    return extract_doc_via_libreoffice(path)
 
 
 # ---------- DOCM / DOTM (Word with macros) ----------
