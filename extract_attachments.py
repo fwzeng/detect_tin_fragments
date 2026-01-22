@@ -252,7 +252,7 @@ def extract_doc(path: Path) -> str:
     # STEP 1: Try UTF-16-LE directly (NO HEURISTICS)
     try:
         text = raw.decode("utf-16-le", errors="ignore")
-        if looks_like_text(text):
+        if text.strip():
             return text
     except Exception:
         pass
@@ -260,7 +260,7 @@ def extract_doc(path: Path) -> str:
     # STEP 2: Try UTF-16-BE
     try:
         text = raw.decode("utf-16-be", errors="ignore")
-        if looks_like_text(text):
+        if text.strip():
             return text
     except Exception:
         pass
@@ -268,8 +268,8 @@ def extract_doc(path: Path) -> str:
     # STEP 3: Try UTF-8 / Windows-1252
     for encoding in ("utf-8", "cp1252"):
         try:
-            text = raw.decode(encoding, errors="ignore")
-            if looks_like_text(text):
+            text = raw.decode(enc, errors="ignore")
+            if text.strip():
                 return text
         except Exception:
             pass
