@@ -13,6 +13,7 @@
 #   pip install python-docx2txt      # Old Word format (.doc)
 #   pip install xlrd                 # Older Excel formats (fallback)
 #   pip install mailbox              # Email archives (.mbox) - usually built-in
+#   pip install pypdf               
 #
 # Note: Some features will gracefully degrade if optional libraries are not installed
 
@@ -269,7 +270,6 @@ def extract_mbox(path: Path) -> str:
 
 SOFFICE = r"C:\Program Files\LibreOffice\program\soffice.exe"
 
-
 def extract_doc_via_libreoffice(path: Path) -> str:
     with tempfile.TemporaryDirectory() as tmpdir:
         cmd = [
@@ -342,29 +342,76 @@ def extract_docm(path: Path) -> str:
 
 # ---------- PPTX / POT / PPS (PowerPoint) ----------
 
+def extract_pptx_via_libreoffice(path: Path) -> str:
+    """Converts .pps/.pot to PDF first, then extracts text for better reliability."""
+    if not os.path.exists(SOFFICE):
+        return "[EXTRACTION_ERROR] LibreOffice (soffice.exe) not found."
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        try:
+            # 1. Convert PowerPoint to PDF (much more stable for .pps/.pot)
+            result = subprocess.run([
+                SOFFICE,
+                "--headless",
+                "--convert-to", "pdf",
+                "--outdir", temp_dir,
+                str(path)
+            ], capture_output=True, text=True, timeout=40)
+
+            if result.returncode != 0:
+                return f"[EXTRACTION_ERROR] LibreOffice PDF conversion failed: {result.stderr}"
+
+            # 2. Locate the generated PDF
+            pdf_path = Path(temp_dir) / f"{path.stem}.pdf"
+            
+            if pdf_path.exists():
+                # 3. Use your existing PDF extractor to get the text
+                # If extract_pdf isn't available in this scope, use this fallback:
+                try:
+                    import pypdf
+                    reader = pypdf.PdfReader(pdf_path)
+                    text = ""
+                    for page in reader.pages:
+                        text += page.extract_text() + "\n"
+                    return text.strip()
+                except ImportError:
+                    return "[EXTRACTION_ERROR] pypdf library required for PDF fallback."
+            
+            return "[EXTRACTION_ERROR] PDF output file was not found."
+
+        except Exception as e:
+            return f"[EXTRACTION_ERROR] LibreOffice/PDF processing error: {str(e)}"
+
 def extract_pptx(path: Path) -> str:
-    """Extract text from PowerPoint files"""
+    """Main PowerPoint extractor: Handles .pptx, .pps, .pot, etc."""
+    
+    # 1️⃣ Primary Method: python-pptx (Fast, for XML-based formats)
     try:
         from pptx import Presentation
         prs = Presentation(path)
         text_runs = []
-        
         for slide_num, slide in enumerate(prs.slides, 1):
             text_runs.append(f"--- Slide {slide_num} ---")
             for shape in slide.shapes:
-                if hasattr(shape, "text"):
-                    if shape.text.strip():
-                        text_runs.append(shape.text)
-                # Also check for tables
+                if hasattr(shape, "text") and shape.text.strip():
+                    text_runs.append(shape.text)
                 if shape.has_table:
                     for row in shape.table.rows:
                         row_text = " | ".join(cell.text for cell in row.cells)
                         if row_text.strip():
                             text_runs.append(row_text)
-        
-        return "\n".join(text_runs) if text_runs else "[EXTRACTION_ERROR] No text found in presentation"
-    except Exception as e:
-        return f"[EXTRACTION_ERROR] {str(e)}"
+        if text_runs:
+            return "\n".join(text_runs)
+    except Exception:
+        # Expected to fail for legacy binary (.pps, .pot)
+        pass
+
+    # 2️⃣ Secondary Method: LibreOffice (Reliable, for Binary formats)
+    text = extract_pptx_via_libreoffice(path)
+    if not text.startswith("[EXTRACTION_ERROR]"):
+        return text
+
+    return f"[EXTRACTION_ERROR] Failed to extract from {path.suffix} using all methods."
 
 
 # ---------- ODT (OpenDocument Text) ----------
