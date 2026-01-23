@@ -1,7 +1,7 @@
 # Required libraries
 # Core (required):
 #   pip install pdfminer.six python-docx openpyxl pandas pillow pytesseract striprtf
-#   pip install extract-msg beautifulsoup4
+#   pip install extract-msg beautifulsoup4 opencv-python-headless xlrd
 #
 # For image OCR (tesseract must be installed separately):
 #   Windows: Download from https://github.com/UB-Mannheim/tesseract/wiki
@@ -469,40 +469,71 @@ def extract_xml(path: Path) -> str:
 
 # ---------- IMAGE (OCR) ----------
 
+import numpy as np
+import cv2
+import pytesseract
+import tifffile  # pip install tifffile
+from PIL import Image, ImageSequence
+from pathlib import Path
+
+def _ocr_tiff_document(gray_array):
+    """High-performance OCR preprocessing for grayscale numpy arrays."""
+    # Contrast enhancement
+    clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8,8))
+    enhanced = clahe.apply(gray_array)
+
+    # Sharpen
+    blur = cv2.GaussianBlur(enhanced, (0,0), 1.0)
+    sharp = cv2.addWeighted(enhanced, 1.5, blur, -0.5, 0)
+
+    # Upscale for Tesseract
+    sharp = cv2.resize(sharp, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+
+    config = "--psm 4 --oem 3 --dpi 300"
+    return pytesseract.image_to_string(sharp, config=config, timeout=120)
+
 def extract_image(path: Path) -> str:
-    """Extract text from images using OCR with proper tesseract path handling"""
+    path_str = str(path)
+    ext = path.suffix.lower()
+    full_text = []
+
     try:
-        from PIL import Image
-        import pytesseract
-        
-        # Try to set tesseract path if not in PATH (common Windows issue)
-        if os.name == 'nt':  # Windows
-            # Common tesseract installation paths on Windows
-            possible_paths = [
-                r'C:\Program Files\Tesseract-OCR\tesseract.exe',
-                r'C:\Program Files (x86)\Tesseract-OCR\tesseract.exe',
-                r'C:\Users\{}\AppData\Local\Programs\Tesseract-OCR\tesseract.exe'.format(os.getenv('USERNAME', '')),
-            ]
-            for tesseract_path in possible_paths:
-                if os.path.exists(tesseract_path):
-                    pytesseract.pytesseract.tesseract_cmd = tesseract_path
-                    break
-        
-        try:
-            img = Image.open(path)
-            # Convert to RGB if necessary (some formats like PNG with transparency)
-            if img.mode != 'RGB':
-                img = img.convert('RGB')
-            text = pytesseract.image_to_string(img)
-            return text if text.strip() else "[EXTRACTION_ERROR] No text found in image"
-        except Exception as e:
-            return f"[EXTRACTION_ERROR] Image processing failed: {str(e)}"
-    except ImportError:
-        return "[EXTRACTION_ERROR] pytesseract or PIL not installed"
+        # ---------- CASE 1: TIFF HANDLING (The "Hanging" culprit) ----------
+        if ext in [".tif", ".tiff"]:
+            print(f"Detected TIFF: {path.name}. Using tifffile engine...")
+            
+            # tifffile.imread handles multi-page and CMYK more reliably than PIL
+            with tifffile.TiffFile(path_str) as tif:
+                for i, page in enumerate(tif.pages):
+                    data = page.asarray() # Load raw page data
+                    
+                    # Handle CMYK (4 channels)
+                    if len(data.shape) == 3 and data.shape[2] == 4:
+                        # Extract the K channel and invert (Text becomes black on white)
+                        gray = 255 - data[:, :, 3]
+                    # Handle standard RGB or Grayscale
+                    elif len(data.shape) == 3:
+                        gray = cv2.cvtColor(data, cv2.COLOR_RGB2GRAY)
+                    else:
+                        gray = data
+
+                    text = _ocr_tiff_document(gray)
+                    page_label = f"--- Page {i+1} ---\n" if len(tif.pages) > 1 else ""
+                    full_text.append(page_label + text)
+
+        # ---------- CASE 2: JPG/PNG/OTHERS ----------
+        else:
+            with Image.open(path) as img:
+                for i, frame in enumerate(ImageSequence.Iterator(img)):
+                    gray = np.array(frame.convert("L"))
+                    text = pytesseract.image_to_string(gray, config="--psm 6")
+                    full_text.append(text)
+
+        combined = "\n\n".join(full_text)
+        return combined if combined.strip() else "[ERROR] No text extracted"
+
     except Exception as e:
-        if "tesseract" in str(e).lower() or "not found" in str(e).lower():
-            return "[EXTRACTION_ERROR] tesseract is not installed or it's not in your PATH. Please install Tesseract OCR and ensure it's in your system PATH."
-        return f"[EXTRACTION_ERROR] {str(e)}"
+        return f"[ERROR] Script failed at extraction: {str(e)}"
 
 
 EXTRACTOR_MAP = {
