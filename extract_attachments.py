@@ -1,19 +1,14 @@
 # Required libraries
 # Core (required):
 #   pip install pdfminer.six python-docx openpyxl pandas pillow pytesseract striprtf
-#   pip install extract-msg beautifulsoup4 opencv-python-headless xlrd
+#   pip install extract-msg beautifulsoup4 pypdf mailbox opencv-python-headless xlrd
+#   pip install python-pptx python-docx2txt
+#   pip install tifffile imagecodecs
 #
 # For image OCR (tesseract must be installed separately):
 #   Windows: Download from https://github.com/UB-Mannheim/tesseract/wiki
 #   Linux: sudo apt-get install tesseract-ocr
-#   Mac: brew install tesseract
-#
-# Optional (for additional file types):
-#   pip install python-pptx          # PowerPoint files (.pptx, .pot, .pps)
-#   pip install python-docx2txt      # Old Word format (.doc)
-#   pip install xlrd                 # Older Excel formats (fallback)
-#   pip install mailbox              # Email archives (.mbox) - usually built-in
-#   pip install pypdf               
+#   Mac: brew install tesseract          
 #
 # Note: Some features will gracefully degrade if optional libraries are not installed
 
@@ -29,6 +24,11 @@ import subprocess
 import tempfile
 import zipfile
 import re
+import numpy as np
+import cv2
+import pytesseract
+import tifffile  # pip install tifffile
+from PIL import Image, ImageSequence
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -468,13 +468,6 @@ def extract_xml(path: Path) -> str:
 
 
 # ---------- IMAGE (OCR) ----------
-
-import numpy as np
-import cv2
-import pytesseract
-import tifffile  # pip install tifffile
-from PIL import Image, ImageSequence
-from pathlib import Path
 
 def _ocr_tiff_document(gray_array):
     """High-performance OCR preprocessing for grayscale numpy arrays."""
